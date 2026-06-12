@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard — Divergências em Lojas</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f2f5; color: #2c3e50; min-height: 100vh; }
+
+  header {
+    background: #1e2d3d; color: #fff;
+    padding: 16px 32px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    flex-wrap: wrap;
+  }
+  header h1 { font-size: 16px; font-weight: 600; letter-spacing: 0.02em; }
+  .header-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  #fileInfo { font-size: 12px; color: #8fa3b3; }
+  .btn-export {
+    font-size: 12px; padding: 6px 14px; border-radius: 6px;
+    border: 1px solid #4a6fa5; background: #2e4a6e; color: #fff;
+    cursor: pointer; transition: background 0.15s;
+  }
+  .btn-export:hover { background: #3a5f8a; }
+  .btn-clear-storage {
+    font-size: 12px; padding: 6px 10px; border-radius: 6px;
+    border: 1px solid #546e7a; background: transparent; color: #8fa3b3;
+    cursor: pointer; transition: background 0.15s;
+  }
+  .btn-clear-storage:hover { background: #2a3d50; }
+
+  .container { max-width: 1150px; margin: 0 auto; padding: 24px; }
+
+  /* Upload */
+  .upload-zone {
+    border: 2px dashed #b0bec5; border-radius: 10px; background: #fff;
+    padding: 26px 24px; text-align: center; cursor: pointer;
+    transition: border-color 0.2s, background 0.2s; margin-bottom: 20px;
+  }
+  .upload-zone:hover, .upload-zone.drag { border-color: #2e7bcf; background: #f0f7ff; }
+  .upload-zone input { display: none; }
+  .upload-zone p { font-size: 13px; color: #546e7a; margin-bottom: 4px; }
+  .upload-zone small { font-size: 12px; color: #90a4ae; }
+  .upload-zone .file-name { font-size: 13px; color: #2e7bcf; margin-top: 6px; font-weight: 600; }
+
+  /* Storage banner */
+  .storage-banner {
+    background: #e8f4fd; border: 1px solid #bee3f8; border-radius: 8px;
+    padding: 10px 16px; font-size: 13px; color: #2b6cb0;
+    margin-bottom: 18px; display: none; align-items: center; gap: 8px;
+  }
+  .storage-banner.show { display: flex; }
+
+  /* Filters */
+  .filters-bar {
+    background: #fff; border-radius: 8px; padding: 14px 18px;
+    display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end;
+    margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+  }
+  .filter-group { display: flex; flex-direction: column; gap: 4px; }
+  .filter-group label { font-size: 11px; color: #78909c; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+  .filter-group select {
+    font-size: 13px; padding: 7px 10px; border-radius: 6px;
+    border: 1px solid #cfd8dc; background: #f9fafb; color: #2c3e50;
+    cursor: pointer; min-width: 170px;
+  }
+  .filter-group select:focus { outline: none; border-color: #2e7bcf; }
+  .btn-reset {
+    font-size: 12px; padding: 7px 14px; border-radius: 6px;
+    border: 1px solid #cfd8dc; background: #fff; color: #546e7a;
+    cursor: pointer; align-self: flex-end;
+  }
+  .btn-reset:hover { background: #f0f2f5; }
+  .active-filters { font-size: 12px; color: #2e7bcf; align-self: flex-end; padding-bottom: 8px; }
+
+  /* KPIs */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; margin-bottom: 20px; }
+  .kpi-card {
+    background: #fff; border-radius: 8px; border-top: 3px solid #2e7bcf;
+    padding: 16px 18px; box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+  }
+  .kpi-card.green  { border-top-color: #27ae60; }
+  .kpi-card.orange { border-top-color: #e67e22; }
+  .kpi-card.red    { border-top-color: #c0392b; }
+  .kpi-label { font-size: 11px; color: #78909c; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .kpi-value { font-size: 30px; font-weight: 700; color: #1e2d3d; line-height: 1; }
+  .kpi-sub   { font-size: 11px; color: #90a4ae; margin-top: 4px; }
+
+  /* Charts */
+  .chart-card {
+    background: #fff; border-radius: 8px; padding: 20px 22px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.07); margin-bottom: 20px;
+  }
+  .chart-title { font-size: 13px; font-weight: 600; color: #37474f; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 2px; }
+  .chart-sub   { font-size: 12px; color: #90a4ae; margin-bottom: 14px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #546e7a; }
+  .legend-dot  { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+  /* Table */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  thead tr { background: #f5f7fa; }
+  th { text-align: left; padding: 9px 12px; color: #546e7a; font-weight: 600; border-bottom: 1px solid #eceff1; }
+  th.right { text-align: right; }
+  td { padding: 9px 12px; border-bottom: 1px solid #f0f2f5; vertical-align: middle; }
+  td.right { text-align: right; }
+
+  .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 140px; color: #b0bec5; font-size: 14px; gap: 8px; }
+
+  @media (max-width: 720px) {
+    .kpi-grid { grid-template-columns: repeat(2,1fr); }
+    header { flex-direction: column; align-items: flex-start; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📊 Dashboard — Divergências em Lojas</h1>
+  <div class="header-right">
+    <span id="fileInfo">Nenhum arquivo carregado</span>
+    <button class="btn-export" onclick="exportHTML()" title="Gera um HTML com os dados embutidos para compartilhar">⬇ Exportar HTML</button>
+    <button class="btn-clear-storage" onclick="clearStorage()" title="Apaga o histórico salvo neste navegador">🗑 Limpar histórico</button>
+  </div>
+</header>
+
+<div class="container">
+
+  <div class="upload-zone" id="uploadZone"
+    onclick="document.getElementById('fileInput').click()"
+    ondragover="event.preventDefault();this.classList.add('drag')"
+    ondragleave="this.classList.remove('drag')"
+    ondrop="handleDrop(event)">
+    <input type="file" id="fileInput" accept=".xlsx,.xls" onchange="handleFile(this.files[0])">
+    <p>📂 <strong>Clique aqui</strong> ou arraste sua planilha para atualizar os dados</p>
+    <small>Arquivo .xlsx — aba "BASE" lida automaticamente · dados salvos no navegador</small>
+    <div class="file-name" id="fileName"></div>
+  </div>
+
+  <div class="storage-banner" id="storageBanner">
+    💾 <span id="storageBannerText"></span>
+  </div>
+
+  <!-- Filters -->
+  <div class="filters-bar">
+    <div class="filter-group">
+      <label>Semana</label>
+      <select id="fSemana" onchange="applyFilters()"><option value="all">Todas as semanas</option></select>
+    </div>
+    <div class="filter-group">
+      <label>Tipo de divergência</label>
+      <select id="fTipo" onchange="applyFilters()"><option value="all">Todos os tipos</option></select>
+    </div>
+    <div class="filter-group">
+      <label>Loja</label>
+      <select id="fLoja" onchange="applyFilters()"><option value="all">Todas as lojas</option></select>
+    </div>
+    <button class="btn-reset" onclick="resetFilters()">↺ Limpar filtros</button>
+    <span class="active-filters" id="activeFilters"></span>
+  </div>
+
+  <!-- KPIs -->
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Total de divergências</div>
+      <div class="kpi-value" id="kpi-total">—</div>
+      <div class="kpi-sub">ocorrências registradas</div>
+    </div>
+    <div class="kpi-card green">
+      <div class="kpi-label">Lojas impactadas</div>
+      <div class="kpi-value" id="kpi-lojas">—</div>
+      <div class="kpi-sub">lojas com ocorrência</div>
+    </div>
+    <div class="kpi-card orange">
+      <div class="kpi-label">Total de faltas</div>
+      <div class="kpi-value" id="kpi-faltas">—</div>
+      <div class="kpi-sub">unidades em falta</div>
+    </div>
+    <div class="kpi-card red">
+      <div class="kpi-label">Tipo mais frequente</div>
+      <div class="kpi-value" style="font-size:15px;padding-top:6px;" id="kpi-tipo">—</div>
+      <div class="kpi-sub" id="kpi-tipo-count"></div>
+    </div>
+  </div>
+
+  <!-- Chart 1 -->
+  <div class="chart-card">
+    <div class="chart-title">Ocorrências por semana</div>
+    <div class="chart-sub">Barras agrupadas por tipo de divergência</div>
+    <div class="legend" id="legendSemana"></div>
+    <div style="position:relative;height:300px;"><canvas id="chartSemana"></canvas></div>
+  </div>
+
+  <!-- Chart 2 -->
+  <div class="chart-card">
+    <div class="chart-title">Maior ofensor por loja — Top 10</div>
+    <div class="chart-sub">Total de ocorrências · cor indica o tipo dominante</div>
+    <div class="legend" id="legendLoja"></div>
+    <div style="position:relative;height:360px;"><canvas id="chartLoja"></canvas></div>
+  </div>
+
+  <!-- Table -->
+  <div class="chart-card">
+    <div class="chart-title">Resumo por tipo de divergência</div>
+    <div class="chart-sub">Consolidado conforme filtros aplicados</div>
+    <div id="tableContainer">
+      <div class="empty">📋 Carregue uma planilha para ver os dados</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── Paleta ──────────────────────────────────────────────────────
+const TIPO_COLORS = {
+  'FALTA DE CAIXA':    '#2e7bcf',
+  'SOBRA DE CAIXA':    '#27ae60',
+  'ETIQ.TROCADA':      '#e67e22',
+  'ERRO DE IMPOSTO':   '#8e44ad',
+  'ERRO EAN':          '#c0392b',
+  'FALTA DE PESO':     '#16a085',
+  'ERRO FORNECEDOR':   '#2c3e50',
+  'SHELF LIFE':        '#d35400',
+  'EMB.DANIFICADA':    '#7f8c8d',
+  'FALTA DE PEÇA':     '#f39c12',
+  'RECUSA NA ENTREGA': '#1abc9c',
+  'EXCESSO DE PESO':   '#e74c3c',
+};
+function colorOf(t) { return TIPO_COLORS[t] || '#90a4ae'; }
+
+const STORAGE_KEY = 'dashboard_div_data';
+const STORAGE_META = 'dashboard_div_meta';
+
+let ALL_DATA = [];
+let chartSemana = null, chartLoja = null;
+
+// ── Boot: tenta carregar do localStorage ───────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    const meta  = localStorage.getItem(STORAGE_META);
+    if (saved) {
+      ALL_DATA = JSON.parse(saved);
+      const m = meta ? JSON.parse(meta) : {};
+      const banner = document.getElementById('storageBanner');
+      banner.classList.add('show');
+      document.getElementById('storageBannerText').textContent =
+        `Dados do histórico carregados automaticamente` +
+        (m.fileName ? ` — último arquivo: ${m.fileName}` : '') +
+        (m.savedAt  ? ` (${m.savedAt})` : '') +
+        `. Importe uma nova planilha para atualizar.`;
+      document.getElementById('fileInfo').textContent =
+        (m.fileName || 'Histórico salvo') + (m.savedAt ? ' · ' + m.savedAt : '');
+      populateFilters();
+      applyFilters();
+    }
+  } catch(e) { /* ignore */ }
+});
+
+// ── File handling ───────────────────────────────────────────────
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('uploadZone').classList.remove('drag');
+  handleFile(e.dataTransfer.files[0]);
+}
+
+function handleFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const wb = XLSX.read(e.target.result, { type: 'array', cellDates: true });
+      const sheetName = wb.SheetNames.find(n => n.trim().toUpperCase() === 'BASE') || wb.SheetNames[0];
+      const ws = wb.Sheets[sheetName];
+      const raw = XLSX.utils.sheet_to_json(ws, { defval: '' });
+      if (!raw.length) { alert('Aba BASE vazia ou não encontrada.'); return; }
+
+      const norm = raw.map(row => {
+        const r = {};
+        Object.keys(row).forEach(k => { r[k.trim()] = typeof row[k]==='string' ? row[k].trim() : row[k]; });
+        return r;
+      });
+
+      function col(row, cands) {
+        for (const c of cands) {
+          const k = Object.keys(row).find(k => k.toUpperCase().includes(c.toUpperCase()));
+          if (k !== undefined) return row[k];
+        }
+        return '';
+      }
+
+      ALL_DATA = norm.map(row => ({
+        semana: parseInt(col(row,['SEMANA'])) || 0,
+        loja:   String(col(row,['LOJA'])).toUpperCase().trim(),
+        tipo:   String(col(row,['TIPO'])).toUpperCase().trim(),
+        flag:   parseFloat(col(row,['FLAG'])) || 0,
+        falta:  parseFloat(col(row,['TOTAL DE FALTA','FALTA'])) || 0,
+      })).filter(r => r.semana>0 && r.loja && r.tipo);
+
+      // Salva no localStorage
+      const now = new Date().toLocaleString('pt-BR');
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(ALL_DATA));
+        localStorage.setItem(STORAGE_META, JSON.stringify({ fileName: file.name, savedAt: now }));
+      } catch(e) { console.warn('localStorage cheio ou indisponível'); }
+
+      document.getElementById('fileName').textContent = '✅ ' + file.name;
+      document.getElementById('fileInfo').textContent = file.name + ' · ' + now;
+      const banner = document.getElementById('storageBanner');
+      banner.classList.add('show');
+      document.getElementById('storageBannerText').textContent =
+        `Dados salvos no navegador em ${now} — você não precisará reimportar neste computador.`;
+
+      populateFilters();
+      applyFilters();
+    } catch(err) { alert('Erro ao ler o arquivo: ' + err.message); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ── Limpar histórico ────────────────────────────────────────────
+function clearStorage() {
+  if (!confirm('Apagar o histórico salvo neste navegador?')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(STORAGE_META);
+  ALL_DATA = [];
+  document.getElementById('storageBanner').classList.remove('show');
+  document.getElementById('fileInfo').textContent = 'Nenhum arquivo carregado';
+  document.getElementById('fileName').textContent = '';
+  ['fSemana','fTipo','fLoja'].forEach(id => {
+    document.getElementById(id).innerHTML = id==='fSemana'
+      ? '<option value="all">Todas as semanas</option>'
+      : id==='fTipo'
+      ? '<option value="all">Todos os tipos</option>'
+      : '<option value="all">Todas as lojas</option>';
+  });
+  document.getElementById('kpi-total').textContent = '—';
+  document.getElementById('kpi-lojas').textContent = '—';
+  document.getElementById('kpi-faltas').textContent = '—';
+  document.getElementById('kpi-tipo').textContent = '—';
+  document.getElementById('kpi-tipo-count').textContent = '';
+  document.getElementById('tableContainer').innerHTML = '<div class="empty">📋 Carregue uma planilha para ver os dados</div>';
+  if (chartSemana) { chartSemana.destroy(); chartSemana = null; }
+  if (chartLoja)   { chartLoja.destroy();   chartLoja   = null; }
+  document.getElementById('legendSemana').innerHTML = '';
+  document.getElementById('legendLoja').innerHTML = '';
+}
+
+// ── Exportar HTML com dados embutidos ──────────────────────────
+function exportHTML() {
+  if (!ALL_DATA.length) { alert('Nenhum dado para exportar. Importe uma planilha primeiro.'); return; }
+  const dataJson = JSON.stringify(ALL_DATA);
+  const src = document.documentElement.outerHTML;
+  // Substitui o bloco de boot do localStorage por dados fixos embutidos
+  const patched = src.replace(
+    /\/\/ ── Boot: tenta carregar do localStorage[\s\S]*?}\);/,
+    `window.addEventListener('DOMContentLoaded', () => {
+  ALL_DATA = ${dataJson};
+  const banner = document.getElementById('storageBanner');
+  banner.classList.add('show');
+  document.getElementById('storageBannerText').textContent = 'Dados embutidos neste arquivo HTML. Importe uma nova planilha para atualizar.';
+  document.getElementById('fileInfo').textContent = 'Dados exportados em ${new Date().toLocaleString('pt-BR')}';
+  populateFilters();
+  applyFilters();
+});`
+  );
+  const blob = new Blob([patched], { type: 'text/html' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'dashboard_divergencias_exportado.html';
+  a.click();
+}
+
+// ── Filtros ─────────────────────────────────────────────────────
+function populateFilters() {
+  const semanas = [...new Set(ALL_DATA.map(d=>d.semana))].sort((a,b)=>a-b);
+  const tipos   = [...new Set(ALL_DATA.map(d=>d.tipo))].sort();
+  const lojas   = [...new Set(ALL_DATA.map(d=>d.loja))].sort();
+
+  document.getElementById('fSemana').innerHTML = '<option value="all">Todas as semanas</option>' +
+    semanas.map(s=>`<option value="${s}">Semana ${s}</option>`).join('');
+  document.getElementById('fTipo').innerHTML = '<option value="all">Todos os tipos</option>' +
+    tipos.map(t=>`<option value="${t}">${t}</option>`).join('');
+  document.getElementById('fLoja').innerHTML = '<option value="all">Todas as lojas</option>' +
+    lojas.map(l=>`<option value="${l}">${l}</option>`).join('');
+}
+
+function resetFilters() {
+  ['fSemana','fTipo','fLoja'].forEach(id => document.getElementById(id).value='all');
+  applyFilters();
+}
+
+function applyFilters() {
+  if (!ALL_DATA.length) return;
+  const fS = document.getElementById('fSemana').value;
+  const fT = document.getElementById('fTipo').value;
+  const fL = document.getElementById('fLoja').value;
+
+  const data = ALL_DATA.filter(d =>
+    (fS==='all'||d.semana==fS) &&
+    (fT==='all'||d.tipo===fT)  &&
+    (fL==='all'||d.loja===fL)
+  );
+
+  const active = [];
+  if (fS!=='all') active.push('Semana '+fS);
+  if (fT!=='all') active.push(fT);
+  if (fL!=='all') active.push(fL);
+  document.getElementById('activeFilters').textContent = active.length ? '🔍 '+active.join(' · ') : '';
+
+  updateKPIs(data);
+  renderChartSemana(data);
+  renderChartLoja(data);
+  renderTable(data);
+}
+
+// ── KPIs ────────────────────────────────────────────────────────
+function updateKPIs(data) {
+  const total  = data.reduce((s,d)=>s+d.flag,0);
+  const lojas  = new Set(data.map(d=>d.loja)).size;
+  const faltas = Math.round(data.reduce((s,d)=>s+d.falta,0));
+  const tc = {};
+  data.forEach(d=>{ tc[d.tipo]=(tc[d.tipo]||0)+d.flag; });
+  const top = Object.entries(tc).sort((a,b)=>b[1]-a[1])[0] || ['—',0];
+
+  document.getElementById('kpi-total').textContent      = total;
+  document.getElementById('kpi-lojas').textContent      = lojas;
+  document.getElementById('kpi-faltas').textContent     = faltas;
+  document.getElementById('kpi-tipo').textContent       = top[0];
+  document.getElementById('kpi-tipo-count').textContent = top[1]+' ocorrências';
+}
+
+// ── Chart 1: agrupado por semana ────────────────────────────────
+function renderChartSemana(data) {
+  const semanas = [...new Set(ALL_DATA.map(d=>d.semana))].sort((a,b)=>a-b);
+  const globalTc = {};
+  ALL_DATA.forEach(d=>{ globalTc[d.tipo]=(globalTc[d.tipo]||0)+d.flag; });
+  // Pega só os tipos que aparecem nos dados filtrados
+  const tiposPresentes = [...new Set(data.map(d=>d.tipo))];
+  const tipos = Object.keys(globalTc)
+    .filter(t => tiposPresentes.includes(t))
+    .sort((a,b)=>globalTc[b]-globalTc[a]);
+
+  const datasets = tipos.map(tipo => ({
+    label: tipo,
+    data: semanas.map(s => data.filter(d=>d.semana===s&&d.tipo===tipo).reduce((a,d)=>a+d.flag,0)),
+    backgroundColor: colorOf(tipo),
+    borderRadius: 3,
+    borderSkipped: false,
+  }));
+
+  document.getElementById('legendSemana').innerHTML = tipos.map(t =>
+    `<span class="legend-item"><span class="legend-dot" style="background:${colorOf(t)}"></span>${t}</span>`
+  ).join('');
+
+  const gc='rgba(0,0,0,0.06)', tc='#78909c';
+  if (chartSemana) chartSemana.destroy();
+  chartSemana = new Chart(document.getElementById('chartSemana'), {
+    type: 'bar',
+    data: { labels: semanas.map(s=>'Sem. '+s), datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { mode: 'index', intersect: false }
+      },
+      scales: {
+        x: { ticks: { color: tc, font:{size:12} }, grid: { color: gc } },
+        y: { ticks: { color: tc, font:{size:12} }, grid: { color: gc }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+// ── Chart 2: maior ofensor top 10 ──────────────────────────────
+function renderChartLoja(data) {
+  const lojaMap = {};
+  data.forEach(d => {
+    if (!lojaMap[d.loja]) lojaMap[d.loja]={};
+    lojaMap[d.loja][d.tipo]=(lojaMap[d.loja][d.tipo]||0)+d.flag;
+  });
+  const lojaTotals = Object.entries(lojaMap).map(([loja,tipos]) => {
+    const total   = Object.values(tipos).reduce((a,b)=>a+b,0);
+    const topTipo = Object.entries(tipos).sort((a,b)=>b[1]-a[1])[0];
+    return { loja, total, topTipo:topTipo[0], topCount:topTipo[1] };
+  }).sort((a,b)=>b.total-a.total).slice(0,10);
+
+  const bgColors     = lojaTotals.map(l=>colorOf(l.topTipo)+'cc');
+  const borderColors = lojaTotals.map(l=>colorOf(l.topTipo));
+  const tiposP = [...new Set(lojaTotals.map(l=>l.topTipo))];
+
+  document.getElementById('legendLoja').innerHTML = tiposP.map(t =>
+    `<span class="legend-item"><span class="legend-dot" style="background:${colorOf(t)}"></span>${t}</span>`
+  ).join('');
+
+  const gc='rgba(0,0,0,0.06)', tc='#78909c';
+  if (chartLoja) chartLoja.destroy();
+  chartLoja = new Chart(document.getElementById('chartLoja'), {
+    type: 'bar',
+    data: {
+      labels: lojaTotals.map(l=>l.loja),
+      datasets: [{
+        label: 'Ocorrências',
+        data: lojaTotals.map(l=>l.total),
+        backgroundColor: bgColors,
+        borderColor: borderColors,
+        borderWidth: 1.5,
+        borderRadius: 3,
+      }]
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            afterLabel: ctx => {
+              const l = lojaTotals[ctx.dataIndex];
+              return `Maior ofensor: ${l.topTipo} (${l.topCount}x)`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: { ticks:{color:tc,font:{size:12}}, grid:{color:gc}, beginAtZero:true },
+        y: { ticks:{color:tc,font:{size:11}}, grid:{display:false} }
+      }
+    }
+  });
+}
+
+// ── Tabela ──────────────────────────────────────────────────────
+function renderTable(data) {
+  const tc={};
+  data.forEach(d=>{ tc[d.tipo]=(tc[d.tipo]||0)+d.flag; });
+  const rows  = Object.entries(tc).sort((a,b)=>b[1]-a[1]);
+  const total = rows.reduce((s,[,v])=>s+v,0);
+  if (!rows.length) {
+    document.getElementById('tableContainer').innerHTML =
+      '<div class="empty">🔎 Nenhum dado para os filtros selecionados</div>';
+    return;
+  }
+  document.getElementById('tableContainer').innerHTML = `
+    <table>
+      <thead><tr>
+        <th>Tipo de divergência</th>
+        <th class="right">Ocorrências</th>
+        <th class="right">% do total</th>
+        <th></th>
+      </tr></thead>
+      <tbody>
+        ${rows.map(([tipo,count])=>{
+          const pct=((count/total)*100).toFixed(1);
+          return `<tr>
+            <td style="display:flex;align-items:center;gap:8px;">
+              <span style="width:10px;height:10px;border-radius:2px;background:${colorOf(tipo)};display:inline-block;flex-shrink:0;"></span>
+              ${tipo}
+            </td>
+            <td class="right" style="font-weight:600;color:#1e2d3d;">${count}</td>
+            <td class="right" style="color:#78909c;">${pct}%</td>
+            <td>
+              <div style="background:#eceff1;border-radius:4px;height:6px;min-width:80px;margin-left:auto;">
+                <div style="background:${colorOf(tipo)};height:6px;border-radius:4px;width:${pct}%;"></div>
+              </div>
+            </td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+}
+</script>
+</body>
+</html>
